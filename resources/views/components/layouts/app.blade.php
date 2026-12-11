@@ -20,7 +20,7 @@
     GET pages (home / flyer / hub / legal) render for anonymous visitors and
     carry no forms — emitting a dynamic per-session token there both leaks a
     personalization signal and breaks full-page CDN caching. --}}
-    @if (!\App\Support\StatelessRoutes::isStatelessRoute(request()) || session()->isStarted())
+    @if (! \App\Support\StatelessRoutes::isStatelessRoute(request()))
         <meta name="csrf-token" content="{{ csrf_token() }}">
     @endif
 
