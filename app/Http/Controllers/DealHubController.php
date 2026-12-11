@@ -727,11 +727,11 @@ final class DealHubController extends Controller
         // Resolve product image: flyerPage > coverPage > fallback
         $imageUrl = null;
         if ($item->flyerPage && $item->flyerPage->image_path) {
-            $imageUrl = R2Url::url($item->flyerPage->image_path);
+            $imageUrl = R2Url::asset($item->flyerPage->image_path);
         } elseif ($flyer->coverPage && $flyer->coverPage->image_path) {
-            $imageUrl = R2Url::url($flyer->coverPage->image_path);
+            $imageUrl = R2Url::asset($flyer->coverPage->image_path);
         } else {
-            $imageUrl = $homeUrl = rtrim((string) config('app.url'), '/').'/logo.webp';
+            $imageUrl = rtrim((string) config('app.url'), '/').'/logo.webp';
         }
         // Ensure absolute HTTPS URL
         if (str_starts_with($imageUrl, '/')) {
