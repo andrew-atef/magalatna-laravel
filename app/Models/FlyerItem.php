@@ -28,6 +28,7 @@ class FlyerItem extends Model
         'discount_percent',
         'unit',
         'category',
+        'deal_category',
         'bundle_condition',
         'extra_attributes',
         'is_featured',

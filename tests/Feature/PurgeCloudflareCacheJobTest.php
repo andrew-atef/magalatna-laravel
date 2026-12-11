@@ -64,4 +64,25 @@ final class PurgeCloudflareCacheJobTest extends TestCase
         Queue::assertNotPushed(PingIndexNowJob::class);
         Http::assertNothingSent();
     }
+
+    public function test_purge_automatically_includes_all_curated_deal_hubs(): void
+    {
+        Queue::fake();
+
+        $job = new PurgeCloudflareCacheJob(['https://magalatna.com/offers/some-offer']);
+
+        $job->handle(new CloudflareCacheService);
+
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'purge_cache')
+            && str_contains((string) $request->body(), 'oil-ghee')
+            && str_contains((string) $request->body(), 'detergents')
+            && str_contains((string) $request->body(), 'dairy-cheese')
+            && str_contains((string) $request->body(), 'electronics')
+            && str_contains((string) $request->body(), 'under-100-egp')
+            && str_contains((string) $request->body(), 'one-day-offers')
+            && str_contains((string) $request->body(), 'best-discounts')
+            && str_contains((string) $request->body(), 'sitemap.xml'));
+
+        Queue::assertNotPushed(PingIndexNowJob::class);
+    }
 }

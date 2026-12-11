@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Enums\FlyerStatus;
+use App\Http\Controllers\DealHubController;
 use App\Http\Controllers\FlyerController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LlmsTxtController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\RetailerController;
 use App\Models\Flyer;
+use App\Models\FlyerItem;
 use App\Models\Retailer;
 use App\Support\CairoTime;
 use Carbon\Carbon;
@@ -82,6 +84,63 @@ Route::get('/sitemap.xml', function () {
             (string) ($activeFlyers->first()?->getRawOriginal('updated_at') ?? now('Africa/Cairo')->format('Y-m-d H:i:s')),
         );
 
+        $cairoToday = Carbon::today('Africa/Cairo')->toDateString();
+
+        // Evergreen deal hub lastmods: the latest active item/flyer touch
+        // per hub so search engines recrawl when taxonomy or prices change.
+        $hubLastmod = static function (array $filters) use ($cairoToday): string {
+            $query = FlyerItem::query()
+                ->where('sale_price', '>', 0)
+                ->whereHas('flyer', function ($q) use ($cairoToday): void {
+                    $q->where('status', FlyerStatus::Published)
+                        ->where('valid_until', '>=', $cairoToday)
+                        ->whereHas('retailer', fn ($r) => $r->where('is_active', true));
+                });
+            foreach ($filters as $column => $value) {
+                if ($column === 'sale_price_range') {
+                    $query->whereBetween('sale_price', $value);
+                } else {
+                    $query->where($column, $value);
+                }
+            }
+            $ts = $query->max('flyer_items.updated_at');
+            if ($ts === null) {
+                return now('Africa/Cairo')->subDay()->toDateString();
+            }
+            return CairoTime::toIso8601($ts);
+        };
+
+        $dealHubs = [
+            [
+                'path' => '/deals/oil-ghee',
+                'lastmod' => $hubLastmod(['deal_category' => 'oil_ghee']),
+            ],
+            [
+                'path' => '/deals/detergents',
+                'lastmod' => $hubLastmod(['deal_category' => 'detergents']),
+            ],
+            [
+                'path' => '/deals/dairy-cheese',
+                'lastmod' => $hubLastmod(['deal_category' => 'dairy_cheese']),
+            ],
+            [
+                'path' => '/deals/electronics',
+                'lastmod' => $hubLastmod(['deal_category' => 'electronics']),
+            ],
+            [
+                'path' => '/deals/under-100-egp',
+                'lastmod' => $hubLastmod(['sale_price_range' => [0.01, 99.99]]),
+            ],
+            [
+                'path' => '/one-day-offers',
+                'lastmod' => $hubLastmod([]),
+            ],
+            [
+                'path' => '/best-discounts',
+                'lastmod' => $hubLastmod([]),
+            ],
+        ];
+
         return view('sitemap', [
             'baseUrl' => $baseUrl,
             'homepageLastmod' => $homepageLastmod,
@@ -89,6 +148,7 @@ Route::get('/sitemap.xml', function () {
             'activeFlyers' => $activeFlyers,
             // Back-compat for older view variable name
             'flyers' => $activeFlyers,
+            'dealHubs' => $dealHubs,
         ])->render();
     });
 
@@ -111,6 +171,13 @@ Route::get('/OneSignalSDKWorker.js', function () {
         'Cache-Control' => 'public, max-age=31536000, immutable',
     ]);
 })->name('onesignal.worker');
+
+// High-authority evergreen deal hubs — MUST be declared BEFORE the
+// /{retailer:slug} catch-all so /one-day-offers and /best-discounts (single
+// segment) are never swallowed as retailer slugs.
+Route::get('/deals/{slug}', [DealHubController::class, 'show'])->name('deals.show');
+Route::get('/one-day-offers', [DealHubController::class, 'oneDay'])->name('deals.one-day');
+Route::get('/best-discounts', [DealHubController::class, 'bestDiscounts'])->name('deals.best-discounts');
 
 // Retailer Hub — SEO-optimized dedicated pages /{retailer:slug}
 // MUST be last to avoid conflict with /offers/{slug}, /admin, /sitemap.xml, /about-us etc.

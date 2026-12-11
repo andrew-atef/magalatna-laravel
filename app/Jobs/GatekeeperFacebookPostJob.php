@@ -366,6 +366,7 @@ final class GatekeeperFacebookPostJob implements ShouldQueue
                         'slug' => $slug,
                         'valid_from' => $validFromCarbon->toDateString(),
                         'valid_until' => $validUntilCarbon->toDateString(),
+                        'is_one_day' => (int) ($validFromCarbon->diffInDays($validUntilCarbon) <= 1),
                         'applicable_governorates' => $governorates === [] ? null : $governorates,
                         'status' => FlyerStatus::Draft,
                         'total_pages' => count($this->imageUrls),

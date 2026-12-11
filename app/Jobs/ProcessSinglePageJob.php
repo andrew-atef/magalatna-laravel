@@ -9,6 +9,7 @@ use App\Models\Brand;
 use App\Models\Flyer;
 use App\Models\FlyerItem;
 use App\Models\FlyerPage;
+use App\Services\DealCategorySanitizer;
 use App\Services\GeminiVisionService;
 use App\Services\ImageOptimizerService;
 use App\Services\ProductDataNormalizer;
@@ -365,6 +366,14 @@ final class ProcessSinglePageJob implements ShouldQueue
                                 is_string($raw['category'] ?? null) ? trim((string) $raw['category']) : null,
                             );
 
+                            // deal_category (new strict taxonomy): the AI hint
+                            // from OCR passes through the deterministic negative
+                            // guardrails BEFORE it is ever written to the DB.
+                            $aiDealCategory = is_string($raw['deal_category'] ?? null) && trim((string) $raw['deal_category']) !== ''
+                                ? trim((string) $raw['deal_category'])
+                                : null;
+                            $dealCategory = DealCategorySanitizer::sanitize($productName, $aiDealCategory);
+
                             // Calculate savings and discount percent if old_price present and valid
                             $savingsAmount = null;
                             $discountPercent = null;
@@ -525,6 +534,11 @@ final class ProcessSinglePageJob implements ShouldQueue
                                     $enriched = true;
                                 }
 
+                                if (blank($matchItem->deal_category) && $dealCategory !== null) {
+                                    $matchItem->deal_category = $dealCategory;
+                                    $enriched = true;
+                                }
+
                                 if ($enriched) {
                                     $matchItem->saveQuietly();
                                 }
@@ -545,6 +559,7 @@ final class ProcessSinglePageJob implements ShouldQueue
                                 'discount_percent' => $discountPercent,
                                 'unit' => is_string($unit) && trim($unit) !== '' ? trim($unit) : null,
                                 'category' => $category,
+                                'deal_category' => $dealCategory,
                                 'bundle_condition' => is_string($bundleCondition) && trim($bundleCondition) !== '' ? trim($bundleCondition) : null,
                                 'extra_attributes' => $extraJson,
                                 'is_featured' => false,

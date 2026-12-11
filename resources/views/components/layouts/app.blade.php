@@ -148,7 +148,7 @@
             $organizationSchema['sameAs'] = $layoutSocialLinks;
         }
     @endphp
-    @if (! request()->routeIs('flyers.show') && ! request()->routeIs('home') && ! request()->routeIs('retailers.show'))
+    @if (! request()->routeIs('flyers.show') && ! request()->routeIs('home') && ! request()->routeIs('retailers.show') && ! \Illuminate\Support\Str::is(['deals/*', 'one-day-offers', 'best-discounts'], request()->path()))
         <script type="application/ld+json">{!! json_encode($organizationSchema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
     @endif
 
@@ -221,6 +221,14 @@
                 duplicate URL (HomeController never filters by type): it only
                 created duplicate cache keys and noindex bloat. --}}
                 <a href="{{ $homeUrl }}#latest-flyers" class="hover:text-[#039652] transition-colors">جميع المجلات</a>
+                {{-- Evergreen deal hubs (one hop from homepage for Googlebot) --}}
+                <a href="{{ $baseUrl }}/deals/oil-ghee" class="hover:text-[#039652] transition-colors text-[10px]">الزيوت والسمن</a>
+                <a href="{{ $baseUrl }}/deals/detergents" class="hover:text-[#039652] transition-colors text-[10px]">المنظفات</a>
+                <a href="{{ $baseUrl }}/deals/dairy-cheese" class="hover:text-[#039652] transition-colors text-[10px]">الألبان والجبن</a>
+                <a href="{{ $baseUrl }}/deals/electronics" class="hover:text-[#039652] transition-colors text-[10px]">الأجهزة الكهربائية</a>
+                <a href="{{ $baseUrl }}/deals/under-100-egp" class="hover:text-[#039652] transition-colors text-[10px]">أقل من 100 جنيه</a>
+                <a href="{{ $baseUrl }}/one-day-offers" class="hover:text-[#039652] transition-colors text-[10px]">عروض اليوم الواحد</a>
+                <a href="{{ $baseUrl }}/best-discounts" class="hover:text-[#039652] transition-colors text-[10px]">أقوى التخفيضات</a>
             </nav>
 
             <!-- Desktop Search Bar (lg+) -->
@@ -299,6 +307,16 @@
                             <span>{{ $navRet->name }}</span>
                         </a>
                     @endforeach
+                    {{-- Evergreen deal hubs in the mobile drawer (one hop from /) --}}
+                    <div class="my-2 border-t border-slate-100"></div>
+                    <p class="px-3 py-1 text-xs font-black text-slate-600">أقسام العروض المجمعة</p>
+                    <a href="{{ $baseUrl }}/deals/oil-ghee" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">🛢️ الزيوت والسمن</a>
+                    <a href="{{ $baseUrl }}/deals/detergents" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">🧼 المنظفات</a>
+                    <a href="{{ $baseUrl }}/deals/dairy-cheese" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">🧀 الألبان والجبن</a>
+                    <a href="{{ $baseUrl }}/deals/electronics" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">📺 الأجهزة الكهربائية</a>
+                    <a href="{{ $baseUrl }}/deals/under-100-egp" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">💸 أقل من 100 جنيه</a>
+                    <a href="{{ $baseUrl }}/one-day-offers" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">⚡ عروض اليوم الواحد</a>
+                    <a href="{{ $baseUrl }}/best-discounts" class="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold text-[#023b55] hover:bg-slate-50 hover:text-[#039652] transition">🏷️ أقوى التخفيضات</a>
                 </nav>
             </div>
         </div>

@@ -22,6 +22,20 @@
         <priority>1.0</priority>
     </url>
 
+    <!-- Evergreen Deal Hubs (zero-hallucination taxonomy) -->
+    @foreach ($dealHubs ?? [] as $dealHub)
+        @php
+            $hubPath = $dealHub['path'];
+            $hubLastmod = \App\Support\CairoTime::toIso8601($dealHub['lastmod'] ?? now('Africa/Cairo')->subDay()->toDateString());
+        @endphp
+        <url>
+            <loc>{{ $baseUrl.$hubPath }}</loc>
+            <lastmod>{{ $hubLastmod }}</lastmod>
+            <changefreq>daily</changefreq>
+            <priority>0.9</priority>
+        </url>
+    @endforeach
+
     <!-- Canonical Retailer Hubs -->
     @foreach ($retailers as $retailer)
         @php

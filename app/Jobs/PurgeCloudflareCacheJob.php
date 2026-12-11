@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Observers\FlyerObserver;
 use App\Services\CloudflareCacheService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -37,29 +38,41 @@ final class PurgeCloudflareCacheJob implements ShouldQueue
         try {
             $urls = $this->normalize($this->urls);
 
+            // Automatically include ALL curated deal hubs in every purge
+            // payload: category assignments flow into these hub pages, so
+            // they MUST be purged whenever ANY flyer is published, updated,
+            // archived, or deleted (alongside flyer/retailer/homepage URLs).
+            // An empty input list stays a no-op (nothing to purge).
+            if ($urls !== []) {
+                $urls = array_merge($urls, FlyerObserver::curatedHubUrls());
+                $urls = $this->normalize($urls);
+            }
+
             if ($urls === []) {
                 Log::info('PurgeCloudflareCacheJob: No URLs to purge.');
 
                 return;
             }
 
-            $purged = $cache->purgeUrls($urls);
+            $allChunksOk = true;
+            // Cloudflare hard limit: max 30 URLs per purge API call.
+            foreach (array_chunk($urls, 30) as $chunkIndex => $chunk) {
+                $purged = $cache->purgeUrls($chunk);
 
-            if (! $purged) {
-                Log::warning('PurgeCloudflareCacheJob: Cloudflare purge failed.', [
-                    'urls' => $urls,
-                ]);
+                if (! $purged) {
+                    $allChunksOk = false;
+                    Log::warning('PurgeCloudflareCacheJob: Cloudflare purge chunk rejected.', [
+                        'chunk' => $chunkIndex,
+                        'chunk_size' => count($chunk),
+                        'urls' => $chunk,
+                    ]);
+                }
             }
-
-            // IndexNow is DECOUPLED from purging by design. This job purges the
-            // CDN edge for deleted flyers, expired flyers, /sitemap.xml and
-            // /llms.txt — none of which are indexable pages. PingIndexNowJob is
-            // dispatched ONLY by the authorities that know a live Published page
-            // changed (FlyerObserver, RetailerObserver). Never fan it out here.
 
             Log::info('PurgeCloudflareCacheJob: Completed.', [
                 'urls_count' => count($urls),
-                'purged' => $purged,
+                'chunks' => (int) ceil(count($urls) / 30),
+                'all_chunks_ok' => $allChunksOk,
             ]);
         } catch (Throwable $e) {
             Log::error('PurgeCloudflareCacheJob: Unexpected failure.', [

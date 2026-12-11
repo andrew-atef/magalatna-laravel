@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\FlyerResource\RelationManagers;
 
+use App\Enums\DealCategory;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -71,6 +72,14 @@ class ItemsRelationManager extends RelationManager
                     ->preload()
                     ->nullable()
                     ->placeholder('— No brand —'),
+
+                Forms\Components\Select::make('deal_category')
+                    ->label('Deal Category')
+                    ->options(self::dealCategoryOptions())
+                    ->searchable()
+                    ->nullable()
+                    ->native(false)
+                    ->helperText('Strict deal taxonomy (oil_ghee, detergents, electronics, ...). Override the AI OCR guess when semantically wrong — e.g. زيت شعر → personal_care, never oil_ghee.'),
 
                 Forms\Components\Select::make('flyer_page_id')
                     ->label('Page')
@@ -142,6 +151,13 @@ class ItemsRelationManager extends RelationManager
                     ->sortable()
                     ->toggleable(),
 
+                Tables\Columns\TextColumn::make('deal_category')
+                    ->label('Deal Category')
+                    ->badge()
+                    ->color('gray')
+                    ->sortable()
+                    ->toggleable(),
+
                 Tables\Columns\TextColumn::make('flyerPage.page_number')
                     ->label('Page')
                     ->formatStateUsing(fn ($state): string => $state !== null ? 'Page ' . $state : '—')
@@ -181,5 +197,19 @@ class ItemsRelationManager extends RelationManager
             ->defaultSort('id')
             ->defaultPaginationPageOption(10)
             ->paginated([10, 25, 50]);
+    }
+
+    /**
+     * @return array<string, string> value => Arabic label for the Select options.
+     */
+    private static function dealCategoryOptions(): array
+    {
+        $options = [];
+
+        foreach (DealCategory::cases() as $case) {
+            $options[$case->value] = $case->label();
+        }
+
+        return $options;
     }
 }

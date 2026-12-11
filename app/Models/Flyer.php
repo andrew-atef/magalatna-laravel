@@ -38,6 +38,7 @@ class Flyer extends Model
         'editorial_overview',
         'discover_image_path',
         'push_sent_at',
+        'is_one_day',
     ];
 
     protected static function booted(): void
@@ -81,6 +82,7 @@ class Flyer extends Model
             'status' => FlyerStatus::class,
             'total_pages' => 'integer',
             'push_sent_at' => 'datetime',
+            'is_one_day' => 'boolean',
         ];
     }
 

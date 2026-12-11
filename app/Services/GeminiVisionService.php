@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\DealCategory;
 use App\Exceptions\GeminiRateLimitedException;
 use App\Models\Flyer;
 use App\Services\ProductDataNormalizer;
@@ -221,7 +222,7 @@ final class GeminiVisionService
      * Extract all product offers from a flyer page image.
      *
      * @param  string  $imageBinary  Raw binary of WebP/JPEG/PNG page image
-     * @return array<int, array{product_name: string, sale_price: float, old_price: ?float, unit: ?string, category: string, brand_name: ?string, bundle_condition: ?string, extra_attributes: array<string, string>}>
+     * @return array<int, array{product_name: string, sale_price: float, old_price: ?float, unit: ?string, category: string, deal_category: ?string, brand_name: ?string, bundle_condition: ?string, extra_attributes: array<string, string>}>
      *
      * @throws RuntimeException
      */
@@ -1470,7 +1471,11 @@ For each distinct product bounding box/card, return:
 - sale_price: float (EGP) after applying superscript rule.
 - old_price: nullable float (same rule) if crossed-out price exists.
 - unit: nullable string normalized: one of "كجم","جرام","لتر","مل","قطعة","علبة","كرتونة","حبة","كيس" or null if not stated. Infer from packaging text (e.g., "1 لتر", "500 جم").
-- category: nullable string — classify the product into EXACTLY ONE of these fixed Egyptian-retail categories: "oils_ghee" (cooking oils, ghee, butter), "dairy_cheese" (milk, cheese, yogurt, cream), "meat_poultry" (chicken, meat, fish, tuna, frozen), "groceries" (rice, sugar, flour, pasta, lentils, salt), "beverages_snacks" (juice, soda, tea, coffee, water, biscuits, chocolate, chips, gum), "cleaning_laundry" (detergents, dish soap, bleach, tissues), "personal_care" (shampoo, soap bars, toothpaste, diapers, sanitary pads, hair oils), "home_appliances" (cookware, fridges, washing machines, mixers, fans, blankets), "automotive_tools" (motor oil, car batteries, wipers, power tools), "electronics" (TVs, phones, laptops, microwaves, blenders, kitchen appliances), or "other". Motor oil / car products are "automotive_tools", NOT cooking oil. Hair "بديل زيت" is "personal_care", NOT cooking oil.
+- category: nullable string — legacy post-OCR category (old vocab), kept for backwards compatibility only; NOT the deal-hub taxonomy.
+- deal_category: REQUIRED string — classify the product into EXACTLY ONE of the closed deal-catalog enum values: "oil_ghee" (cooking oils, ghee, butter), "detergents" (detergents, washing powder, dish soap, bleach, paper tissues), "dairy_cheese" (milk, cheese, yoghurt, cream), "electronics" (TVs, fridges, washers, cookers, microwaves, fans, heaters, air fryers, blenders, irons, vacuums, phones, laptops), "groceries" (rice, sugar, flour, pasta, lentils, tuna, tomato paste), "meat_poultry" (chicken, meat, fish, frozen foods), "beverages_snacks" (juice, tea, coffee, water, biscuits, chocolate, chips), "personal_care" (shampoo, hair oil, baby oil, skin creams, diapers), "school_home" (school supplies, home textiles, cookware), or "other".
+
+CLASSIFICATION RULE (`deal_category`): Because you see the full product image and shelf context, choose the EXACT enum value. CRITICAL: Hair oil (زيت شعر), baby oil (زيت أطفال), and skin creams (كريم بشرة/يد) MUST be classified as `personal_care`, NEVER `oil_ghee` or `dairy_cheese`. Canned tuna in oil (تونة في زيت) MUST be `groceries`, NEVER `oil_ghee`. Electric hair dryers/shavers go to `electronics` or `personal_care`, while TVs, fridges, washers, blenders, and air fryers go to `electronics`. Motor oil (زيت محرك) is `other`, never `oil_ghee`.
+
 - brand_name: nullable brand as printed (e.g., "الضحى", "جهينة", "Nestle") or null. For fresh produce/meat with no commercial brand, MUST be null per NO GENERIC BRANDS RULE.
 - bundle_condition: nullable string for conditions like "حد أقصى 2 قطعة للعميل", "العرض حتى نفاذ الكمية", "2+1", or null.
 - extra_attributes: object of additional key-values (e.g., {"weight":"5 كجم","origin":"مصري","flavor":"فراولة"}). Return {} if none.
@@ -1514,7 +1519,12 @@ PROMPT;
                             'category' => [
                                 'type' => 'string',
                                 'nullable' => true,
-                                'description' => 'One fixed Egyptian-retail category: oils_ghee, dairy_cheese, meat_poultry, groceries, beverages_snacks, cleaning_laundry, personal_care, home_appliances, automotive_tools, or other.',
+                                'description' => 'Legacy post-OCR category (old vocab), kept for backwards compatibility only.',
+                            ],
+                            'deal_category' => [
+                                'type' => 'string',
+                                'description' => 'One fixed deal-catalog category: oil_ghee, detergents, dairy_cheese, electronics, groceries, meat_poultry, beverages_snacks, personal_care, school_home, or other. Strict closed set — no free text.',
+                                'enum' => DealCategory::values(),
                             ],
                             'brand_name' => [
                                 'type' => 'string',
@@ -1532,8 +1542,8 @@ PROMPT;
                                 'description' => 'Additional key-values, empty object if none.',
                             ],
                         ],
-                        'required' => ['product_name', 'sale_price', 'old_price', 'unit', 'category', 'brand_name', 'bundle_condition', 'extra_attributes'],
-                        'propertyOrdering' => ['product_name', 'sale_price', 'old_price', 'unit', 'category', 'brand_name', 'bundle_condition', 'extra_attributes'],
+                        'required' => ['product_name', 'sale_price', 'old_price', 'unit', 'deal_category', 'brand_name', 'bundle_condition', 'extra_attributes'],
+                        'propertyOrdering' => ['product_name', 'sale_price', 'old_price', 'unit', 'deal_category', 'brand_name', 'bundle_condition', 'extra_attributes'],
                     ],
                 ],
             ],
@@ -1544,7 +1554,7 @@ PROMPT;
 
     /**
      * @param  array<int, mixed>  $items
-     * @return array<int, array{product_name: string, sale_price: float, old_price: ?float, unit: ?string, category: string, brand_name: ?string, bundle_condition: ?string, extra_attributes: array<string, string>}>
+     * @return array<int, array{product_name: string, sale_price: float, old_price: ?float, unit: ?string, category: string, deal_category: ?string, brand_name: ?string, bundle_condition: ?string, extra_attributes: array<string, string>}>
      */
     private function normalizeOcrItems(array $items): array
     {
@@ -1598,6 +1608,21 @@ PROMPT;
                 : null;
             $category = ProductDataNormalizer::inferCategory($productName, $aiCategory);
 
+            // deal_category (new strict taxonomy): the AI hint is validated
+            // against the closed set here; the deterministic
+            // DealCategorySanitizer override runs again in
+            // ProcessSinglePageJob before anything is written to the DB.
+            $aiDealCategory = isset($raw['deal_category']) && is_string($raw['deal_category']) && trim($raw['deal_category']) !== ''
+                ? trim((string) $raw['deal_category'])
+                : null;
+            if ($aiDealCategory !== null && ! in_array($aiDealCategory, DealCategory::values(), true)) {
+                Log::warning('OCR deal_category outside closed set, discarding.', [
+                    'product' => $productName,
+                    'value' => $aiDealCategory,
+                ]);
+                $aiDealCategory = null;
+            }
+
             $extra = $raw['extra_attributes'] ?? [];
             if (! is_array($extra)) {
                 $extra = [];
@@ -1618,6 +1643,7 @@ PROMPT;
                 'old_price' => $oldPrice !== null ? (float) $oldPrice : null,
                 'unit' => $unit,
                 'category' => $category,
+                'deal_category' => $aiDealCategory,
                 'brand_name' => $brand,
                 'bundle_condition' => $bundle,
                 'extra_attributes' => $extraClean,

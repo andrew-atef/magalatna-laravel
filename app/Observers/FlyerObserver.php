@@ -275,6 +275,14 @@ final class FlyerObserver
         $urls[] = $base.'/sitemap.xml';
         $urls[] = $base.'/llms.txt';
 
+        // Curated evergreen deal hubs — purged on ANY flyer
+        // publish/update/archive/delete so category assignments never go
+        // stale on hub pages. (PurgeCloudflareCacheJob merges them too; this
+        // keeps the dispatch-time payload complete and deduped.)
+        foreach (self::curatedHubUrls() as $hubUrl) {
+            $urls[] = $hubUrl;
+        }
+
         return array_values(array_unique(array_filter(array_map('trim', $urls))));
     }
 
@@ -303,6 +311,31 @@ final class FlyerObserver
     public static function baseUrl(): string
     {
         return rtrim((string) config('app.url'), '/');
+    }
+
+    /**
+     * Curated evergreen deal hubs whose edge cache MUST be purged whenever
+     * any flyer is published, updated, archived, or deleted — category
+     * assignments flow into these hub pages, so they can never serve stale
+     * taxonomy.
+     *
+     * @return list<string>
+     */
+    public static function curatedHubUrls(): array
+    {
+        return array_map(
+            static fn (string $path): string => self::baseUrl().$path,
+            [
+                '/deals/oil-ghee',
+                '/deals/detergents',
+                '/deals/dairy-cheese',
+                '/deals/electronics',
+                '/deals/under-100-egp',
+                '/one-day-offers',
+                '/best-discounts',
+                '/sitemap.xml',
+            ],
+        );
     }
 
     /**
@@ -366,6 +399,9 @@ final class FlyerObserver
         }
 
         $pingUrls[] = self::baseUrl().'/';
+
+        // Curated deal hubs are purged on every publish batch too.
+        $purgeUrls = array_merge($purgeUrls, self::curatedHubUrls());
 
         $purgeUrls = array_values(array_unique(array_filter(array_map('strval', $purgeUrls))));
         $pingUrls = array_values(array_unique(array_filter(array_map('strval', $pingUrls))));
