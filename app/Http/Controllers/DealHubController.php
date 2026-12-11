@@ -64,13 +64,18 @@ final class DealHubController extends Controller
         $maxDiscount = (int) ($items->max('discount_percent') ?? 0);
         $discountPhrase = $maxDiscount > 0 ? (string) $maxDiscount : 'متنوعة';
 
+        // titleTemplate and metaDescTemplate must NOT include the site suffix (" | مجلاتنا")
+        // — the layout (app.blade.php) appends it automatically.
         $title = str_replace(['{year}', '{max_discount}'], [(string) $year, $discountPhrase], $hub['titleTemplate']);
         $metaDesc = str_replace(['{year}', '{max_discount}'], [(string) $year, $discountPhrase], $hub['metaDescTemplate']);
 
         $topItem = $items->sortByDesc('discount_percent')->first();
         $todayAr = ArabicDateHelper::formatArabicDate(Carbon::today('Africa/Cairo'));
 
-        $categoryNameAr = DealCategory::labels()[$hub['slug']] ?? $hub['h1'];
+        // Use hub['categoryNameAr'] directly (clean, no trailing "اليوم" — avoids "اليوم اليوم" repetition).
+        // NEVER use DealCategory::labels()[$hub['slug']] — $hub['slug'] has hyphens (oil-ghee),
+        // while DealCategory::labels() uses underscores (oil_ghee).
+        $categoryNameAr = $hub['categoryNameAr'];
 
         // Dynamic BLUF box (2 sentences, exact formula).
         $bluf = "تجمع هذه الصفحة أحدث عروض {$categoryNameAr} السارية اليوم في مصر بتاريخ {$todayAr}، بإجمالي {$count} منتجاً مخفضاً عبر {$storesCount} سلاسل تجارية، بخصومات تصل إلى {$maxDiscount}%.";
@@ -225,7 +230,7 @@ final class DealHubController extends Controller
             'slug' => 'one-day-offers',
             'categoryValue' => null,
             'categoryNameAr' => 'عروض اليوم الواحد',
-            'titleTemplate' => "عروض اليوم الواحد اليوم في مصر | كارفور وكازيون | مجلاتنا",
+            'titleTemplate' => "عروض اليوم الواحد اليوم في مصر | كارفور وكازيون",
             'h1' => 'عروض اليوم الواحد اليوم في مصر (تخفيضات الـ 24 ساعة)',
             'metaDescTemplate' => 'عروض اليوم الواحد في مصر اليوم من كارفور وكازيون والسلاسل المشاركة — تخفيضات الـ 24 ساعة محدثة يومياً.',
             'guideKey' => 'one-day-offers',
@@ -245,7 +250,7 @@ final class DealHubController extends Controller
         $activeFlyerIds = $activeOneDayFlyers->pluck('id');
         $items = collect();
         if ($activeFlyerIds->isNotEmpty()) {
-            $items = FlyerItem::with(['flyer.retailer', 'brand'])
+            $items = FlyerItem::with(['flyer.retailer', 'flyer.coverPage', 'flyerPage', 'brand'])
                 ->where('sale_price', '>', 0)
                 ->whereIn('flyer_id', $activeFlyerIds)
                 ->orderByDesc('discount_percent')
@@ -391,14 +396,14 @@ final class DealHubController extends Controller
             'slug' => 'best-discounts',
             'categoryValue' => null,
             'categoryNameAr' => 'أقوى التخفيضات',
-            'titleTemplate' => "أقوى تخفيضات السوبرماركت في مصر اليوم (خصم حتى 50%) | مجلاتنا",
+            'titleTemplate' => "أقوى تخفيضات السوبرماركت في مصر اليوم (خصم حتى 50%)",
             'h1' => 'أقوى تخفيضات وخصومات السوبرماركت في مصر اليوم',
-            'metaDescTemplate' => 'أقوى تخفيضات وخصومات السوبرماركت في مصر اليوم، خصم يصل إلى 50% على عشرات السلع من كازيون وكارفور وبيم وفتحة الله. قارن ووفّر قبل الشراء.',
+            'metaDescTemplate' => 'أقوى تخفيضات وخصومات السوبرмаркет في مصر اليوم، خصم يصل إلى 50% على عشرات السلع من كازيون وكارفور وبيم وفتحة الله. قارن ووفّر قبل الشراء.',
             'guideKey' => 'best-discounts',
         ];
 
         // Top 150 active items by discount_percent DESC.
-        $top150 = FlyerItem::with(['flyer.retailer', 'brand'])
+        $top150 = FlyerItem::with(['flyer.retailer', 'flyer.coverPage', 'flyerPage', 'brand'])
             ->where('sale_price', '>', 0)
             ->whereNotNull('discount_percent')
             ->where('discount_percent', '>', 0)
@@ -543,7 +548,7 @@ final class DealHubController extends Controller
                 'slug' => 'oil-ghee',
                 'categoryValue' => DealCategory::OilGhee->value,
                 'categoryNameAr' => DealCategory::OilGhee->label(),
-                'titleTemplate' => "عروض الزيوت والسمن اليوم في السوبرماركت بمصر {$year} | مجلاتنا",
+                'titleTemplate' => "عروض الزيوت والسمن اليوم في السوبرماركت بمصر {$year}",
                 'h1' => 'أحدث عروض الزيوت والسمن والزبدة في مصر اليوم',
                 'metaDescTemplate' => "قارن أسعار وعروض الزيوت والسمن والزبدة اليوم في كازيون وكارفور وفتح الله وخير زمان بخصومات تصل إلى {max_discount}%. جدول محدث يومياً لجميع السوبرماركت في مصر.",
                 'guideKey' => DealCategory::OilGhee->value,
@@ -552,7 +557,7 @@ final class DealHubController extends Controller
                 'slug' => 'detergents',
                 'categoryValue' => DealCategory::Detergents->value,
                 'categoryNameAr' => DealCategory::Detergents->label(),
-                'titleTemplate' => "عروض المنظفات ومساحيق الغسيل اليوم في مصر {$year} | مجلاتنا",
+                'titleTemplate' => "عروض المنظفات ومساحيق الغسيل اليوم في مصر {$year}",
                 'h1' => 'عروض المنظفات ومساحيق الغسيل والصابون في السوبرماركت اليوم',
                 'metaDescTemplate' => 'قارن أسعار وعروض المنظفات ومساحيق الغسيل والصابون اليوم في كازيون وكارفور وبيم وفتحة الله بخصومات تصل إلى {max_discount}%. جدول محدث يومياً.',
                 'guideKey' => DealCategory::Detergents->value,
@@ -561,7 +566,7 @@ final class DealHubController extends Controller
                 'slug' => 'dairy-cheese',
                 'categoryValue' => DealCategory::DairyCheese->value,
                 'categoryNameAr' => DealCategory::DairyCheese->label(),
-                'titleTemplate' => "عروض الجبن والألبان والزبدة اليوم في مصر {$year} | مجلاتنا",
+                'titleTemplate' => "عروض الجبن والألبان والزبدة اليوم في مصر {$year}",
                 'h1' => 'أسعار وعروض الألبان والجبن ومنتجات الفطار اليوم في مصر',
                 'metaDescTemplate' => 'قارن أسعار وعروض الألبان والجبن والزبدة اليوم في كازيون وكارفور وفتحة الله بخصومات تصل إلى {max_discount}%. جدول محدث يومياً لجميع السوبرماركت في مصر.',
                 'guideKey' => DealCategory::DairyCheese->value,
@@ -570,7 +575,7 @@ final class DealHubController extends Controller
                 'slug' => 'electronics',
                 'categoryValue' => DealCategory::Electronics->value,
                 'categoryNameAr' => DealCategory::Electronics->label(),
-                'titleTemplate' => "عروض الشاشات والأجهزة الكهربائية اليوم في مصر {$year} | مجلاتنا",
+                'titleTemplate' => "عروض الشاشات والأجهزة الكهربائية اليوم في مصر {$year}",
                 'h1' => 'أقوى تخفيضات الشاشات والأجهزة المنزلية اليوم في الهايبر ماركت',
                 'metaDescTemplate' => 'قارن أسعار وعروض الشاشات والأجهزة الكهربائية والمنزلية اليوم في كازيون وكارفور ورنين وهايبر وان بخصومات تصل إلى {max_discount}%. جدول محدث يومياً.',
                 'guideKey' => DealCategory::Electronics->value,
@@ -579,7 +584,7 @@ final class DealHubController extends Controller
                 'slug' => 'under-100-egp',
                 'categoryValue' => null,
                 'categoryNameAr' => 'السلع بأقل من 100 جنيه',
-                'titleTemplate' => "عروض السوبرماركت بأقل من 100 جنيه اليوم في مصر {$year} | مجلاتنا",
+                'titleTemplate' => "عروض السوبرماركت بأقل من 100 جنيه اليوم في مصر {$year}",
                 'h1' => 'سلع أساسية ومخفضة بأقل من 100 جنيه في عروض مصر اليوم',
                 'metaDescTemplate' => 'سلع أساسية ومخفضة بأقل من 100 جنيه اليوم في كازيون وكارفور وبيم وفتحة الله. قارن الأسعار ووفّر على ميزانيتك الأسبوعية.',
                 'guideKey' => 'under-100-egp',
@@ -595,7 +600,7 @@ final class DealHubController extends Controller
      */
     private static function hubItems(string $slug, string $cairoToday): Collection
     {
-        $query = FlyerItem::with(['flyer.retailer', 'brand'])
+        $query = FlyerItem::with(['flyer.retailer', 'flyer.coverPage', 'flyerPage', 'brand'])
             ->where('sale_price', '>', 0)
             ->whereHas('flyer', function ($q) use ($cairoToday): void {
                 $q->where('status', FlyerStatus::Published)
@@ -640,46 +645,10 @@ final class DealHubController extends Controller
         string $latestTimestamp,
         int $count,
     ): array {
-        $siteName = (string) config('app.name', 'مجلاتنا');
-        $orgId = $homeUrl . '#organization';
-        $websiteId = $homeUrl . '#website';
         $categoryNameAr = $hub['categoryNameAr'] ?? 'عروض';
         $hubTitle = $hub['titleTemplate'] ?? $categoryNameAr;
 
         $graph = [];
-
-        // Organization.
-        $graph[] = [
-            '@type' => 'Organization',
-            '@id' => $orgId,
-            'name' => $siteName,
-            'url' => $homeUrl,
-            'logo' => [
-                '@type' => 'ImageObject',
-                'url' => $homeUrl.'logo.webp',
-                'width' => 140,
-                'height' => 36,
-            ],
-            'areaServed' => 'EG',
-            'knowsAbout' => [$categoryNameAr, 'عروض سوبرماركت مصر', 'تخفيضات'],
-        ];
-
-        // Website.
-        $graph[] = [
-            '@type' => 'WebSite',
-            '@id' => $websiteId,
-            'name' => $siteName,
-            'url' => $homeUrl,
-            'publisher' => ['@id' => $orgId],
-            'potentialAction' => [
-                '@type' => 'SearchAction',
-                'target' => [
-                    '@type' => 'EntryPoint',
-                    'urlTemplate' => $homeUrl.'?q={search_term_string}',
-                ],
-                'query-input' => 'required name=search_term_string',
-            ],
-        ];
 
         // CollectionPage.
         $graph[] = [
@@ -689,10 +658,10 @@ final class DealHubController extends Controller
             'name' => $hubTitle,
             'dateModified' => CairoTime::toIso8601($latestTimestamp),
             'inLanguage' => 'ar-EG',
-            'isPartOf' => ['@id' => $websiteId],
+            'isPartOf' => ['@id' => $homeUrl.'#website'],
         ];
 
-        // BreadcrumbList.
+        // BreadcrumbList — uses "item" (NOT "url") per schema.org spec.
         $graph[] = [
             '@type' => 'BreadcrumbList',
             'itemListElement' => [
@@ -700,13 +669,13 @@ final class DealHubController extends Controller
                     '@type' => 'ListItem',
                     'position' => 1,
                     'name' => 'الرئيسية',
-                    'url' => $homeUrl,
+                    'item' => $homeUrl,
                 ],
                 [
                     '@type' => 'ListItem',
                     'position' => 2,
                     'name' => $categoryNameAr,
-                    'url' => $canonical,
+                    'item' => $canonical,
                 ],
             ],
         ];
@@ -751,12 +720,37 @@ final class DealHubController extends Controller
 
         $salePrice = (float) $item->sale_price;
         $oldPrice = (float) ($item->old_price ?? 0);
+        $salePriceFormatted = number_format($salePrice, 2, '.', '');
+        $oldPriceFormatted = $oldPrice > 0 ? number_format($oldPrice, 2, '.', '') : null;
+        $validUntilDate = $flyer->valid_until ?? now('Africa/Cairo')->toDateString();
+
+        // Resolve product image: flyerPage > coverPage > fallback
+        $imageUrl = null;
+        if ($item->flyerPage && $item->flyerPage->image_path) {
+            $imageUrl = R2Url::url($item->flyerPage->image_path);
+        } elseif ($flyer->coverPage && $flyer->coverPage->image_path) {
+            $imageUrl = R2Url::url($flyer->coverPage->image_path);
+        } else {
+            $imageUrl = $homeUrl = rtrim((string) config('app.url'), '/').'/logo.webp';
+        }
+        // Ensure absolute HTTPS URL
+        if (str_starts_with($imageUrl, '/')) {
+            $imageUrl = rtrim((string) config('app.url'), '/').$imageUrl;
+        }
+
+        $validFrom = CairoTime::toIso8601($flyer->valid_from);
+        $priceValidUntil = CairoTime::toIso8601($validUntilDate);
+        $salePriceFormatted = number_format($salePrice, 2, '.', '');
+        $validUntilAr = \Carbon\Carbon::parse($validUntilDate, 'Africa/Cairo')->locale('ar')->isoFormat('D MMMM YYYY');
+
+        // Product description for GSC Merchant Listings
+        $productDescription = "{$item->product_name} متوفر في عروض {$retailerName} بمصر بسعر {$salePriceFormatted} ج.م ساري حتى {$validUntilAr}.";
 
         $offer = [
             '@type' => 'Offer',
-            'price' => (string) number_format($salePrice, 2, '.', ''),
+            'price' => $salePriceFormatted,
             'priceCurrency' => 'EGP',
-            'priceValidUntil' => CairoTime::toIso8601($flyer->valid_until ?? now('Africa/Cairo')->toDateString()),
+            'priceValidUntil' => $priceValidUntil,
             'availability' => 'https://schema.org/InStock',
             'seller' => [
                 '@type' => 'Organization',
@@ -764,15 +758,52 @@ final class DealHubController extends Controller
                 'url' => $retailerUrl,
             ],
             'itemCondition' => 'https://schema.org/NewCondition',
+            'validFrom' => $validFrom,
+            'hasMerchantReturnPolicy' => [
+                '@type' => 'MerchantReturnPolicy',
+                'applicableCountry' => 'EG',
+                'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                'merchantReturnDays' => 14,
+                'returnMethod' => 'https://schema.org/ReturnInStore',
+                'returnFees' => 'https://schema.org/FreeReturn',
+            ],
+            'shippingDetails' => [
+                '@type' => 'OfferShippingDetails',
+                'shippingDestination' => [
+                    '@type' => 'DefinedRegion',
+                    'addressCountry' => 'EG',
+                ],
+                'deliveryTime' => [
+                    '@type' => 'ShippingDeliveryTime',
+                    'handlingTime' => [
+                        '@type' => 'QuantitativeValue',
+                        'minValue' => 0,
+                        'maxValue' => 1,
+                        'unitCode' => 'DAY',
+                    ],
+                    'transitTime' => [
+                        '@type' => 'QuantitativeValue',
+                        'minValue' => 0,
+                        'maxValue' => 2,
+                        'unitCode' => 'DAY',
+                    ],
+                ],
+                'shippingRate' => [
+                    '@type' => 'MonetaryAmount',
+                    'value' => '0',
+                    'currency' => 'EGP',
+                ],
+            ],
         ];
 
         // UnitPriceSpecification with strikethrough (old) price when on sale.
         if ($oldPrice > $salePrice) {
             $offer['priceSpecification'] = [
                 '@type' => 'UnitPriceSpecification',
-                'price' => (string) number_format($oldPrice, 2, '.', ''),
+                'priceType' => 'https://schema.org/StrikethroughPrice',
+                'price' => number_format($oldPrice, 2, '.', ''),
                 'priceCurrency' => 'EGP',
-                'priceValidUntil' => CairoTime::toIso8601($flyer->valid_until ?? now('Africa/Cairo')->toDateString()),
+                'priceValidUntil' => $priceValidUntil,
             ];
         }
 
@@ -780,14 +811,15 @@ final class DealHubController extends Controller
             '@type' => 'Product',
             '@id' => $canonical.'#item-'.$item->id,
             'name' => $item->product_name,
+            'description' => $productDescription,
+            'image' => [$imageUrl],
             'url' => rtrim((string) config('app.url'), '/').route('flyers.show', ['slug' => $flyer->slug], false).'#item-'.$item->id,
+            'offers' => $offer,
         ];
 
         if ($item->brand instanceof Brand && trim((string) $item->brand->name) !== '') {
             $product['brand'] = ['@type' => 'Brand', 'name' => $item->brand->name];
         }
-
-        $product['offers'] = $offer;
 
         return [
             '@type' => 'ListItem',

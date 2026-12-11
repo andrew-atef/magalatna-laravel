@@ -10,6 +10,7 @@
     $isBestDiscountsHub = $isBestDiscountsHub ?? false;
     $isEmpty = ! $hasItems;
     $categoryKey = $slug ?? request()->segment(2);
+    // Use $categoryNameAr (clean, no trailing "اليوم") for all display — avoids "اليوم اليوم" repetition
     $categoryLabel = $categoryNameAr ?? 'عروض';
     $todayAr = ArabicDateHelper::formatArabicDate(\Carbon\Carbon::today('Africa/Cairo'));
     $r2DiskUrl = R2Url::base();
@@ -81,7 +82,7 @@
     <section class="mb-8 rounded-2xl border border-[#023b55]/15 bg-[#023b55]/5 p-6 sm:p-8 shadow-sm">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div>
-                <h2 class="text-lg font-black text-[#023b55]">نظرة سريعة على العروض اليوم</h2>
+                <h2 class="text-lg font-black text-[#023b55]">نظرة سريعة على {{ $categoryLabel }} اليوم</h2>
                 <p class="mt-1.5 text-sm text-slate-600 leading-relaxed">{{ $bluf }}</p>
                 <div class="mt-4 flex flex-wrap gap-2 text-xs font-bold">
                     <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 border border-[#039652]/20 bg-[#039652]/10 text-[#027a42]">
@@ -289,7 +290,7 @@
     <!-- Section 4: Dedicated Evergreen Buying Guide (Section 4) -->
     <section id="buying-guide" class="mb-10 rounded-2xl border border-[#023b55]/10 bg-white p-6 sm:p-8 shadow-sm">
         <h2 class="text-lg font-black text-[#023b55] mb-3">دليل شراء {{ $categoryLabel }}</h2>
-        <p class="text-sm text-slate-600 leading-relaxed max-w-2xl">{{ DealHubBuyingGuideService::guide($categoryKey) }}</p>
+        <p class="text-sm text-slate-600 leading-relaxed max-w-2xl">{{ DealHubBuyingGuideService::guide($guideKey) }}</p>
     </section>
 
     <!-- Section 5: 3 Hybrid Dynamic + Static FAQs -->

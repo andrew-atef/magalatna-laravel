@@ -33,7 +33,9 @@ final class DealHubBuyingGuideService
 
     public static function guide(string $hubSlug): string
     {
-        return self::guides()[$hubSlug] ?? self::genericGuide();
+        // Normalize hyphens to underscores so both 'oil-ghee' and 'oil_ghee' resolve correctly
+        $normalizedSlug = str_replace('-', '_', $hubSlug);
+        return self::guides()[$normalizedSlug] ?? self::guides()[$hubSlug] ?? self::genericGuide();
     }
 
     /** الزيوت والسمن والزبدة — ~120 كلمة. */
@@ -81,6 +83,6 @@ final class DealHubBuyingGuideService
     /** Generic fallback for any unknown hub slug. */
     private static function genericGuide(): string
     {
-        return 'قارن الأسعار بين المتاجر قبل الشراء، وتحقق من تاريخ الصلاحية وضمان الوكيل للأجهزة الإلكترونية، واستغل عروض نهاية الأسبوع على السلع الاستراتيجية لخفض ميزانية المنزل الشهرية.';
+        return 'قارن الأسعار بين المتاجر قبل الشراء، وتحقق من تاريخ الصلاحية، واستغل عروض نهاية الأسبوع على السلع الاستراتيجية لخفض ميزانية المنزل الشهرية.';
     }
 }

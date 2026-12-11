@@ -23,6 +23,7 @@ final class FlyerController extends Controller
             'retailer',
             'pages' => fn ($q) => $q->orderBy('page_number'),
             'items.brand',
+            'coverPage',
         ])
             ->where('slug', $slug)
             ->whereIn('status', [FlyerStatus::Published, FlyerStatus::Expired])

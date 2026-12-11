@@ -34,6 +34,9 @@ final class StatelessRoutes
         'retailers.show',
         'sitemap',
         'llms.txt',
+        'deals.show',
+        'deals.one-day',
+        'deals.best-discounts',
     ];
 
     /**
@@ -53,6 +56,13 @@ final class StatelessRoutes
         'llms.txt',
         'bim',
         'carrefour',
+        'deals/oil-ghee',
+        'deals/detergents',
+        'deals/dairy-cheese',
+        'deals/electronics',
+        'deals/under-100-egp',
+        'one-day-offers',
+        'best-discounts',
     ];
 
     public static function isStatelessRoute(Request $request): bool
@@ -76,6 +86,9 @@ final class StatelessRoutes
 
         return in_array($path, self::PATHS, true)
             || preg_match('#^flyers?/[^/]+$#', $path) === 1
-            || preg_match('#^offers/[^/]+$#', $path) === 1;
+            || preg_match('#^offers/[^/]+$#', $path) === 1
+            || preg_match('#^deals/[^/]+$#', $path) === 1
+            || preg_match('#^one-day-offers$#', $path) === 1
+            || preg_match('#^best-discounts$#', $path) === 1;
     }
 }

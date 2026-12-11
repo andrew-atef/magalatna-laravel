@@ -158,8 +158,6 @@
     @push('schema')
         @php
             $siteName = config('app.name', 'مجلاتنا');
-            $organizationId = $homeUrl.'#organization';
-            $websiteId = $homeUrl.'#website';
             $breadcrumbId = $pageUrl.'#breadcrumb';
             $webpageId = $pageUrl.'#webpage';
             $eventId = $pageUrl.'#event';
@@ -190,28 +188,6 @@
                 $untilArabic = \App\Support\ArabicDateHelper::formatArabicDate(\Carbon\Carbon::parse($flyer->valid_until, 'Africa/Cairo'));
             }
 
-            $organizationSchema = [
-                '@type' => 'Organization',
-                '@id' => $organizationId,
-                'name' => $siteName,
-                'url' => $homeUrl,
-                // The REAL 140x36 logo — favicon.svg is a square icon and
-                // fails Google's Organization logo image guidelines.
-                'logo' => [
-                    '@type' => 'ImageObject',
-                    'url' => $homeUrl.'logo.webp',
-                    'width' => 140,
-                    'height' => 36,
-                ],
-                'areaServed' => [
-                    '@type' => 'Country',
-                    'name' => 'EG',
-                ],
-            ];
-            if ($socialLinks !== []) {
-                $organizationSchema['sameAs'] = $socialLinks;
-            }
-
             $collectionPage = [
                 '@type' => 'CollectionPage',
                 '@id' => $webpageId,
@@ -220,9 +196,9 @@
                 'url' => $pageUrl,
                 'datePublished' => $flyer->created_at?->timezone('Africa/Cairo')->toIso8601String(),
                 'dateModified' => $flyer->updated_at?->timezone('Africa/Cairo')->toIso8601String(),
-                'isPartOf' => ['@id' => $websiteId],
+                'isPartOf' => ['@id' => $homeUrl.'#website'],
                 'breadcrumb' => ['@id' => $breadcrumbId],
-                'publisher' => ['@id' => $organizationId],
+                'publisher' => ['@id' => $homeUrl.'#organization'],
                 // 1280x720 Google Discover composite (16:9) — the exact canvas
                 // Discover renders, never a letterboxed center-crop.
                 'image' => [$discoverImage],
@@ -231,20 +207,12 @@
             ];
 
             $graph = [
-                $organizationSchema,
-                [
-                    '@type' => 'WebSite',
-                    '@id' => $websiteId,
-                    'url' => $homeUrl,
-                    'name' => $siteName,
-                    'publisher' => ['@id' => $organizationId],
-                ],
                 [
                     '@type' => 'BreadcrumbList',
                     '@id' => $breadcrumbId,
                     'itemListElement' => [
                         ['@type' => 'ListItem', 'position' => 1, 'name' => 'الرئيسية', 'item' => $homeUrl],
-                        ['@type' => 'ListItem', 'position' => 2, 'name' => $flyer->retailer->name, 'item' => $retailerUrl],
+                        ['@type' => 'ListItem', 'position' => 2, 'name' => $flyer->retailer->hub_name, 'item' => $retailerUrl],
                         ['@type' => 'ListItem', 'position' => 3, 'name' => $cleanTitle, 'item' => $pageUrl],
                     ],
                 ],
@@ -289,42 +257,104 @@
                     'numberOfItems' => $discountedItems->count(),
                     'itemListElement' => $discountedItems->map(function ($item, $idx) use ($pageUrl, $flyer, $coverImage, $pageImages, $isExpired, $eventStart, $untilArabic) {
                         $hasOld = $item->old_price && (float) $item->old_price > (float) $item->sale_price;
+                        $salePrice = (float) $item->sale_price;
+                        $oldPrice = (float) ($item->old_price ?? 0);
+                        $salePriceFormatted = number_format($salePrice, 2, '.', '');
+                        $oldPriceFormatted = $oldPrice > 0 ? number_format($oldPrice, 2, '.', '') : null;
+                        $validUntilDate = $flyer->valid_until ?? now('Africa/Cairo')->toDateString();
+                        $priceValidUntil = \App\Support\CairoTime::toIso8601($validUntilDate);
+                        $validFrom = \App\Support\CairoTime::toIso8601($flyer->valid_from);
+                        $salePriceFormatted = number_format($salePrice, 2, '.', '');
+                        $validUntilAr = \Carbon\Carbon::parse($validUntilDate, 'Africa/Cairo')->locale('ar')->isoFormat('D MMMM YYYY');
+
+                        // Resolve product image: flyerPage > coverPage > fallback
+                        $imageUrl = $pageImages[$item->flyer_page_id] ?? $coverImage;
+                        // Ensure absolute HTTPS URL
+                        if (str_starts_with($imageUrl, '/')) {
+                            $imageUrl = rtrim((string) config('app.url'), '/').$imageUrl;
+                        }
+
+                        $productDescription = $isExpired
+                            ? $item->product_name . ' — أرشيف سعر سابق في ' . $flyer->retailer->name . ' (انتهى في ' . $untilArabic . ')'
+                            : $item->product_name . ' - عرض سارٍ في ' . $flyer->retailer->name . ($item->unit ? ' (' . $item->unit . ')' : '');
+
                         $offer = [
                             '@type' => 'Offer',
                             'url' => $pageUrl . '#item-' . $item->id,
-                            'price' => number_format((float) $item->sale_price, 2, '.', ''),
+                            'price' => $salePriceFormatted,
                             'priceCurrency' => 'EGP',
-                            // Expired archive rows are historical price records,
-                            // NOT purchasable offers: "Discontinued" is the
-                            // accurate availability state for archived SKUs.
+                            'priceValidUntil' => $priceValidUntil,
                             'availability' => $isExpired ? 'https://schema.org/Discontinued' : 'https://schema.org/InStock',
                             'seller' => ['@type' => 'Organization', 'name' => $flyer->retailer->name],
+                            'itemCondition' => 'https://schema.org/NewCondition',
+                            'validFrom' => $validFrom,
+                            'hasMerchantReturnPolicy' => [
+                                '@type' => 'MerchantReturnPolicy',
+                                'applicableCountry' => 'EG',
+                                'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                                'merchantReturnDays' => 14,
+                                'returnMethod' => 'https://schema.org/ReturnInStore',
+                                'returnFees' => 'https://schema.org/FreeReturn',
+                            ],
+                            'shippingDetails' => [
+                                '@type' => 'OfferShippingDetails',
+                                'shippingDestination' => [
+                                    '@type' => 'DefinedRegion',
+                                    'addressCountry' => 'EG',
+                                ],
+                                'deliveryTime' => [
+                                    '@type' => 'ShippingDeliveryTime',
+                                    'handlingTime' => [
+                                        '@type' => 'QuantitativeValue',
+                                        'minValue' => 0,
+                                        'maxValue' => 1,
+                                        'unitCode' => 'DAY',
+                                    ],
+                                    'transitTime' => [
+                                        '@type' => 'QuantitativeValue',
+                                        'minValue' => 0,
+                                        'maxValue' => 2,
+                                        'unitCode' => 'DAY',
+                                    ],
+                                ],
+                                'shippingRate' => [
+                                    '@type' => 'MonetaryAmount',
+                                    'value' => '0',
+                                    'currency' => 'EGP',
+                                ],
+                            ],
                         ];
                         if (! $isExpired) {
                             // Freshness dates only make sense on a LIVE offer:
                             // an archive entry must not advertise validity windows.
-                            $offer['validFrom'] = $eventStart;
+                            $offer['validFrom'] = $validFrom;
                             $offer['priceValidUntil'] = \Carbon\Carbon::parse($flyer->valid_until)->format('Y-m-d');
                         }
                         if ($hasOld) {
                             $offer['priceSpecification'] = [
                                 '@type' => 'UnitPriceSpecification',
-                                // The struck-through old price is a strikethrough,
-                                // NOT a ListPrice (ListPrice claims a real RRP).
                                 'priceType' => 'https://schema.org/StrikethroughPrice',
-                                'price' => number_format((float) $item->old_price, 2, '.', ''),
+                                'price' => $oldPriceFormatted,
                                 'priceCurrency' => 'EGP',
+                                'priceValidUntil' => $priceValidUntil,
                             ];
                         }
+                        // Resolve product image: flyerPage > coverPage > fallback
+                        $imageUrl = $pageImages[$item->flyer_page_id] ?? $coverImage;
+                        if (str_starts_with($imageUrl, '/')) {
+                            $imageUrl = rtrim((string) config('app.url'), '/').$imageUrl;
+                        }
+
+                        $productDescription = $isExpired
+                            ? $item->product_name . ' — أرشيف سعر سابق في ' . $flyer->retailer->name . ' (انتهى في ' . $untilArabic . ')'
+                            : $item->product_name . ' - عرض سارٍ في ' . $flyer->retailer->name . ($item->unit ? ' (' . $item->unit . ')' : '');
+
                         $product = [
                             '@type' => 'Product',
+                            '@id' => $pageUrl.'#item-'.$item->id,
                             'name' => $item->product_name,
-                            // Real-data description: LIVE = current offer; EXPIRED
-                            // = honest historical archive note (never "سارٍ").
-                            'description' => $isExpired
-                                ? $item->product_name . ' — أرشيف سعر سابق في ' . $flyer->retailer->name . ' (انتهى في ' . $untilArabic . ')'
-                                : $item->product_name . ' - عرض سارٍ في ' . $flyer->retailer->name . ($item->unit ? ' (' . $item->unit . ')' : ''),
-                            'image' => $pageImages[$item->flyer_page_id] ?? $coverImage,
+                            'description' => $productDescription,
+                            'image' => [$imageUrl],
                             'url' => $pageUrl . '#item-' . $item->id,
                             'offers' => $offer,
                         ];

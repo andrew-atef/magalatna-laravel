@@ -20,9 +20,9 @@
     GET pages (home / flyer / hub / legal) render for anonymous visitors and
     carry no forms — emitting a dynamic per-session token there both leaks a
     personalization signal and breaks full-page CDN caching. --}}
-    @unless (\App\Support\StatelessRoutes::isStatelessRoute(request()))
+    @if (!\App\Support\StatelessRoutes::isStatelessRoute(request()) || session()->isStarted())
         <meta name="csrf-token" content="{{ csrf_token() }}">
-    @endunless
+    @endif
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <meta name="theme-color" content="#023b55">
@@ -64,7 +64,7 @@
         $r2Host = parse_url($r2Url, PHP_URL_HOST);
     @endphp
 
-    <title>{{ $metaTitle ? $metaTitle . ' | ' . $siteName : $siteName . ' | مجلات وعروض السوبرماركت في مصر اليوم' }}</title>
+    <title>{{ $metaTitle ? $metaTitle . ' | ' . $siteName : $siteName }}</title>
     <meta name="description" content="{{ $metaDescription ?? 'تصفح أحدث مجلات وعروض كارفور، كازيون، بيم، هايبر وان، وفتح الله اليوم في مصر. قارن أسعار السلع قبل الشراء ووفر ميزانيتك.' }}">
     @php
         // noindex when the page itself opted out OR any filter/pagination
@@ -123,8 +123,8 @@
         // Organization logo = the REAL 140x36 logo.webp — favicon.svg is a
         // square icon and fails Google's Organization logo image rules.
         $organizationSchema = [
-            '@context' => 'https://schema.org',
             '@type' => 'Organization',
+            '@id' => $homeUrl.'#organization',
             'name' => $siteName,
             'url' => $homeUrl,
             'logo' => [
@@ -147,9 +147,28 @@
         if ($layoutSocialLinks !== []) {
             $organizationSchema['sameAs'] = $layoutSocialLinks;
         }
+
+        $websiteSchema = [
+            '@type' => 'WebSite',
+            '@id' => $homeUrl.'#website',
+            'name' => $siteName,
+            'url' => $homeUrl,
+            'publisher' => ['@id' => $homeUrl.'#organization'],
+            'potentialAction' => [
+                '@type' => 'SearchAction',
+                'target' => [
+                    '@type' => 'EntryPoint',
+                    'urlTemplate' => $homeUrl.'?q={search_term_string}',
+                ],
+                'query-input' => 'required name=search_term_string',
+            ],
+        ];
+        if ($layoutSocialLinks !== []) {
+            $websiteSchema['sameAs'] = $layoutSocialLinks;
+        }
     @endphp
     @if (! request()->routeIs('flyers.show') && ! request()->routeIs('home') && ! request()->routeIs('retailers.show') && ! \Illuminate\Support\Str::is(['deals/*', 'one-day-offers', 'best-discounts'], request()->path()))
-        <script type="application/ld+json">{!! json_encode($organizationSchema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
+        <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', '@graph' => [$organizationSchema, $websiteSchema]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
     @endif
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
